@@ -65,9 +65,11 @@ const folderRequestsCount = computed(() =>
     >
         <div
             @click="isExpanded = !isExpanded"
-            class="group flex cursor-pointer items-center justify-between rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+            class="group flex min-w-0 cursor-pointer items-center justify-between gap-1.5 overflow-hidden rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
         >
-            <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <div
+                class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
+            >
                 <div class="flex h-4 w-4 shrink-0 items-center justify-center">
                     <ChevronDown
                         class="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150"
@@ -103,11 +105,12 @@ const folderRequestsCount = computed(() =>
             />
 
             <!-- Direct requests in folder -->
-            <button
+            <a
                 v-for="req in folderRequests"
                 :key="req.id"
-                @click="emit('selectRequest', req.id)"
-                class="group/btn flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors"
+                :href="`#${req.id}`"
+                @click.prevent="emit('selectRequest', req.id)"
+                class="group/btn flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md p-1.5 text-left no-underline transition-colors"
                 :class="
                     selectedRequestId === req.id
                         ? 'border border-border/50 bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-sm'
@@ -124,7 +127,7 @@ const folderRequestsCount = computed(() =>
                 <ChevronRight
                     class="h-3 w-3 shrink-0 opacity-50 transition-opacity group-hover/btn:opacity-100"
                 />
-            </button>
+            </a>
 
             <!-- Empty indicator if both childFolders and folderRequests are empty -->
             <div

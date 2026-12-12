@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Search,
@@ -82,7 +82,69 @@ const props = defineProps<{
         version: string;
         name: string;
     }>;
+    seo?: {
+        pageTitle: string;
+        fullTitle: string;
+        description: string;
+        canonical: string;
+        robots: string;
+        ogType: string;
+        ogTitle: string;
+        ogDescription: string;
+        ogUrl: string;
+        ogImage: string;
+        twitterCard: string;
+        siteName: string;
+        favicon: string | null;
+        openApiUrl: string | null;
+        jsonLdScript: string | null;
+    };
 }>();
+
+const page = usePage();
+const seoTitle = computed(
+    () =>
+        props.seo?.pageTitle ||
+        ((props.collection && props.collection.name) || 'API Documentation') +
+            ' - API Reference',
+);
+const seoDescription = computed(() => props.seo?.description || '');
+const seoCanonical = computed(() => props.seo?.canonical || '');
+const seoRobots = computed(() => props.seo?.robots || 'index, follow');
+const seoOgTitle = computed(() => props.seo?.ogTitle || seoTitle.value);
+const seoOgDescription = computed(
+    () => props.seo?.ogDescription || seoDescription.value,
+);
+const seoOgType = computed(() => props.seo?.ogType || 'website');
+const seoOgUrl = computed(() => props.seo?.ogUrl || seoCanonical.value);
+const seoOgImage = computed(() => props.seo?.ogImage || '');
+const seoTwitterCard = computed(
+    () => props.seo?.twitterCard || 'summary_large_image',
+);
+const seoSiteName = computed(
+    () => props.seo?.siteName || (page.props.name as string) || 'InstaRequest',
+);
+const seoFavicon = computed(() => {
+    if (props.seo?.favicon) {
+        return props.seo.favicon;
+    }
+
+    if (props.documentation?.settings?.favicon_path) {
+        return `/storage/${props.documentation.settings.favicon_path}`;
+    }
+
+    return null;
+});
+const seoOpenApiUrl = computed(() => props.seo?.openApiUrl || null);
+const seoJsonLdScript = computed(() => props.seo?.jsonLdScript || null);
+
+const hasIntroH1 = computed(() => {
+    if (!props.documentation?.markdown_intro) {
+        return true;
+    }
+
+    return /^\s*#\s+/m.test(props.documentation.markdown_intro);
+});
 
 // Environment state & variable substitution helper
 
@@ -136,6 +198,12 @@ const toggleTheme = () => {
 const searchQuery = ref('');
 const selectedRequestId = ref<string | null>(null);
 const showDocsDropdown = ref(false);
+const mobileSidebarOpen = ref(false);
+
+const selectRequest = (id: string | null) => {
+    selectedRequestId.value = id;
+    mobileSidebarOpen.value = false;
+};
 
 const switchCollection = (docItem: {
     id: string;
@@ -503,9 +571,11 @@ const parsedBodyItems = computed(() => {
 
 // Pre-render content
 const introHtml = computed(() => {
+    const collectionName = props.collection?.name || 'API Documentation';
+
     return parseMarkdown(
         (props.documentation && props.documentation.markdown_intro) ||
-            '# API Documentation\nWelcome to our API reference portal.',
+            `# ${collectionName}\nWelcome to the ${collectionName} API reference portal.`,
     );
 });
 
@@ -1220,11 +1290,12 @@ onMounted(() => {
         document.documentElement.classList.remove('dark');
     }
 
-    if (props.documentation?.settings?.favicon_path) {
-        const customFavicon = `/storage/${props.documentation.settings.favicon_path}`;
-        const links = document.querySelectorAll("link[rel*='icon']");
+    if (seoFavicon.value) {
+        const links = document.querySelectorAll(
+            "link[rel*='icon']:not([data-inertia])",
+        );
         links.forEach((link: any) => {
-            link.href = customFavicon;
+            link.href = seoFavicon.value;
         });
     }
 
@@ -1244,18 +1315,83 @@ onMounted(() => {
 </script>
 
 <template>
-    <Head
-        :title="
-            ((props.collection && props.collection.name) ||
-                'API Documentation') + ' - API Reference'
-        "
-    >
+    <Head :title="seoTitle">
         <meta
-            v-if="props.documentation?.settings?.logo_path"
+            v-if="seoDescription"
+            head-key="description"
+            name="description"
+            :content="seoDescription"
+        />
+        <meta head-key="robots" name="robots" :content="seoRobots" />
+        <link
+            v-if="seoCanonical"
+            head-key="canonical"
+            rel="canonical"
+            :href="seoCanonical"
+        />
+        <meta head-key="og:title" property="og:title" :content="seoOgTitle" />
+        <meta
+            v-if="seoOgDescription"
+            head-key="og:description"
+            property="og:description"
+            :content="seoOgDescription"
+        />
+        <meta head-key="og:type" property="og:type" :content="seoOgType" />
+        <meta
+            v-if="seoOgUrl"
+            head-key="og:url"
+            property="og:url"
+            :content="seoOgUrl"
+        />
+        <meta
+            v-if="seoOgImage"
             head-key="og:image"
             property="og:image"
-            :content="`${$page.props.appUrl}/storage/${props.documentation.settings.logo_path}`"
+            :content="seoOgImage"
         />
+        <meta
+            head-key="og:site_name"
+            property="og:site_name"
+            :content="seoSiteName"
+        />
+        <meta
+            head-key="twitter:card"
+            name="twitter:card"
+            :content="seoTwitterCard"
+        />
+        <meta
+            head-key="twitter:title"
+            name="twitter:title"
+            :content="seoOgTitle"
+        />
+        <meta
+            v-if="seoOgDescription"
+            head-key="twitter:description"
+            name="twitter:description"
+            :content="seoOgDescription"
+        />
+        <meta
+            v-if="seoOgImage"
+            head-key="twitter:image"
+            name="twitter:image"
+            :content="seoOgImage"
+        />
+        <link v-if="seoFavicon" head-key="icon" rel="icon" :href="seoFavicon" />
+        <link
+            v-if="seoOpenApiUrl"
+            head-key="openapi-spec"
+            rel="alternate"
+            type="application/openapi+json"
+            :href="seoOpenApiUrl"
+            title="OpenAPI 3.0 Specification"
+        />
+        <component
+            :is="'script'"
+            v-if="seoJsonLdScript"
+            head-key="jsonld"
+            type="application/ld+json"
+            >{{ seoJsonLdScript }}</component
+        >
     </Head>
 
     <div
@@ -1272,6 +1408,7 @@ onMounted(() => {
                 >
                     <img
                         :src="`/storage/${props.documentation.settings.logo_path}`"
+                        :alt="`${props.collection?.name || 'API'} logo`"
                         class="h-full w-full object-contain"
                     />
                 </div>
@@ -1283,7 +1420,7 @@ onMounted(() => {
                 </div>
                 <div
                     v-if="props.collection && props.documentation"
-                    class="relative max-w-[calc(100%-48px)] shrink-0"
+                    class="relative max-w-[calc(100%-48px)] min-w-0 flex-1"
                 >
                     <div
                         v-if="
@@ -1292,24 +1429,33 @@ onMounted(() => {
                         "
                         class="relative max-w-full"
                     >
-                        <button
-                            @click="showDocsDropdown = !showDocsDropdown"
-                            class="-ml-1 flex cursor-pointer items-center gap-2.5 rounded-xl border border-border/60 bg-muted/20 px-3 py-1.5 text-left text-base font-extrabold tracking-tight text-foreground shadow-2xs transition-colors hover:bg-muted/50 hover:text-primary"
+                        <component
+                            :is="
+                                selectedRequestId === null && !hasIntroH1
+                                    ? 'h1'
+                                    : 'div'
+                            "
+                            class="m-0"
                         >
-                            <span class="whitespace-nowrap">{{
-                                props.collection.name
-                            }}</span>
-                            <span
-                                class="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-primary"
+                            <button
+                                @click="showDocsDropdown = !showDocsDropdown"
+                                class="-ml-1 flex max-w-full cursor-pointer items-center gap-2.5 rounded-xl border border-border/60 bg-muted/20 px-3 py-1.5 text-left text-base font-extrabold tracking-tight text-foreground shadow-2xs transition-colors hover:bg-muted/50 hover:text-primary"
                             >
-                                v{{ props.documentation.version }}
-                            </span>
-                            <ChevronDown
-                                v-if="props.publicDocsList.length > 1"
-                                class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200"
-                                :class="{ 'rotate-180': showDocsDropdown }"
-                            />
-                        </button>
+                                <span class="truncate">{{
+                                    props.collection.name
+                                }}</span>
+                                <span
+                                    class="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-primary"
+                                >
+                                    v{{ props.documentation.version }}
+                                </span>
+                                <ChevronDown
+                                    v-if="props.publicDocsList.length > 1"
+                                    class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200"
+                                    :class="{ 'rotate-180': showDocsDropdown }"
+                                />
+                            </button>
+                        </component>
 
                         <div
                             v-if="
@@ -1361,7 +1507,12 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <h1
+                    <component
+                        :is="
+                            selectedRequestId === null && !hasIntroH1
+                                ? 'h1'
+                                : 'div'
+                        "
                         v-else
                         class="flex items-center gap-2 text-base font-extrabold tracking-tight text-foreground"
                     >
@@ -1373,7 +1524,7 @@ onMounted(() => {
                         >
                             v{{ props.documentation.version }}
                         </span>
-                    </h1>
+                    </component>
                 </div>
                 <div v-else>
                     <h1
@@ -1399,702 +1550,763 @@ onMounted(() => {
         <OfflineOverlay />
 
         <!-- Main Workspace: 3 Column resizable layout or Empty State -->
-        <ResizablePanelGroup
+        <div
             v-if="props.collection && props.documentation"
-            id="public-viewer-main-group"
-            auto-save-id="public-viewer-main-group"
-            direction="horizontal"
-            class="mx-auto min-h-0 w-full max-w-[1920px] flex-1 overflow-hidden"
+            class="flex min-h-0 w-full flex-1 flex-col overflow-hidden"
         >
-            <!-- Column 1: Left Navigation Sidebar -->
-            <ResizablePanel
-                id="public-viewer-sidebar-panel"
-                :default-size="20"
-                :min-size="15"
-                :max-size="45"
-                class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
+            <!-- Narrow Viewport Endpoints Switcher -->
+            <div
+                class="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/20 px-4 py-2.5 md:hidden"
             >
-                <aside
-                    class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-5"
+                <button
+                    type="button"
+                    @click="mobileSidebarOpen = !mobileSidebarOpen"
+                    class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs font-semibold text-foreground"
                 >
-                    <!-- Interactive Search Bar -->
-                    <div class="relative w-full">
-                        <Search
-                            class="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground/60"
+                    <span class="flex min-w-0 items-center gap-2">
+                        <Globe class="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span class="truncate">{{
+                            activeRequest
+                                ? `${activeRequest.method} ${activeRequest.name}`
+                                : 'Overview Guide'
+                        }}</span>
+                    </span>
+                    <span
+                        class="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-primary"
+                    >
+                        Endpoints ({{ props.requests.length }})
+                        <ChevronDown
+                            class="h-3.5 w-3.5 transition-transform duration-200"
+                            :class="{ 'rotate-180': mobileSidebarOpen }"
                         />
-                        <input
-                            type="text"
-                            v-model="searchQuery"
-                            placeholder="Search API endpoints..."
-                            class="h-9 w-full rounded-md border border-input bg-muted/20 py-1.5 pr-3 pl-9 text-xs transition-all placeholder:text-muted-foreground/70 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
-                        />
-                    </div>
+                    </span>
+                </button>
+            </div>
 
-                    <!-- Navigation List -->
-                    <div class="flex flex-col gap-4">
-                        <!-- Home / Overview Link -->
-                        <button
-                            @click="selectedRequestId = null"
-                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold transition-colors"
-                            :class="
-                                selectedRequestId === null
-                                    ? 'border border-primary/10 bg-primary/10 text-primary'
-                                    : 'text-muted-foreground hover:bg-muted/50'
-                            "
-                        >
-                            <Globe class="h-4 w-4" />
-                            Overview Guide
-                        </button>
-
-                        <!-- Group Requests by Folder (Collapsible Tree) -->
-                        <div class="space-y-1.5">
-                            <!-- Root Folders -->
-                            <DocFolderNode
-                                v-for="folder in rootFolders"
-                                :key="folder.id"
-                                :folder="folder"
-                                :folders="props.collection.folders || []"
-                                :requests="filteredRequests"
-                                :selected-request-id="selectedRequestId || ''"
-                                :get-method-color="getMethodClass"
-                                @select-request="
-                                    (id) => (selectedRequestId = id)
-                                "
+            <ResizablePanelGroup
+                id="public-viewer-main-group"
+                auto-save-id="public-viewer-main-group"
+                direction="horizontal"
+                class="mx-auto min-h-0 w-full max-w-[1920px] flex-1 max-md:!flex-col max-md:!overflow-x-hidden max-md:!overflow-y-auto md:overflow-hidden"
+            >
+                <!-- Column 1: Left Navigation Sidebar -->
+                <ResizablePanel
+                    id="public-viewer-sidebar-panel"
+                    :default-size="20"
+                    :min-size="15"
+                    :max-size="45"
+                    class="min-h-0 min-w-0 flex-col overflow-hidden max-md:!w-full max-md:!flex-none md:flex md:h-full"
+                    :class="
+                        mobileSidebarOpen
+                            ? 'max-md:flex max-md:max-h-[55vh] max-md:border-b max-md:border-border'
+                            : 'max-md:hidden'
+                    "
+                >
+                    <aside
+                        class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto p-4 lg:p-5"
+                    >
+                        <!-- Interactive Search Bar -->
+                        <div class="relative w-full">
+                            <Search
+                                class="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground/60"
                             />
+                            <input
+                                type="text"
+                                v-model="searchQuery"
+                                placeholder="Search API endpoints..."
+                                class="h-9 w-full rounded-md border border-input bg-muted/20 py-1.5 pr-3 pl-9 text-xs transition-all placeholder:text-muted-foreground/70 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
+                            />
+                        </div>
 
-                            <!-- Root Endpoints (Not inside any folder) -->
-                            <div
-                                v-if="rootRequests.length > 0"
-                                class="space-y-0.5"
-                                :class="{
-                                    'mt-2 border-t border-border/50 pt-2':
-                                        rootFolders.length > 0,
-                                }"
+                        <!-- Navigation List -->
+                        <div class="flex flex-col gap-4">
+                            <!-- Home / Overview Link -->
+                            <button
+                                @click="selectRequest(null)"
+                                class="flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold transition-colors"
+                                :class="
+                                    selectedRequestId === null
+                                        ? 'border border-primary/10 bg-primary/10 text-primary'
+                                        : 'text-muted-foreground hover:bg-muted/50'
+                                "
                             >
-                                <h4
-                                    v-if="rootFolders.length > 0"
-                                    class="mb-1 px-2 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
-                                >
-                                    Root Endpoints
-                                </h4>
-                                <button
-                                    v-for="req in rootRequests"
-                                    :key="req.id"
-                                    @click="selectedRequestId = req.id"
-                                    class="group flex w-full items-center gap-2 rounded-md p-1.5 text-left text-xs transition-colors"
-                                    :class="
-                                        selectedRequestId === req.id
-                                            ? 'border border-border/50 bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:bg-muted'
+                                <Globe class="h-4 w-4 shrink-0" />
+                                <span class="truncate">Overview Guide</span>
+                            </button>
+
+                            <!-- Group Requests by Folder (Collapsible Tree) -->
+                            <div class="space-y-1.5">
+                                <!-- Root Folders -->
+                                <DocFolderNode
+                                    v-for="folder in rootFolders"
+                                    :key="folder.id"
+                                    :folder="folder"
+                                    :folders="props.collection.folders || []"
+                                    :requests="filteredRequests"
+                                    :selected-request-id="
+                                        selectedRequestId || ''
                                     "
+                                    :get-method-color="getMethodClass"
+                                    @select-request="selectRequest"
+                                />
+
+                                <!-- Root Endpoints (Not inside any folder) -->
+                                <div
+                                    v-if="rootRequests.length > 0"
+                                    class="space-y-0.5"
+                                    :class="{
+                                        'mt-2 border-t border-border/50 pt-2':
+                                            rootFolders.length > 0,
+                                    }"
                                 >
-                                    <span
-                                        class="inline-flex w-10 shrink-0 items-center justify-center rounded border px-1 py-0.5 text-center text-[8px] leading-none font-bold uppercase select-none"
-                                        :class="getMethodClass(req.method)"
+                                    <h4
+                                        v-if="rootFolders.length > 0"
+                                        class="mb-1 px-2 text-[10px] font-bold tracking-widest text-muted-foreground uppercase"
                                     >
-                                        {{ req.method }}
-                                    </span>
-                                    <span class="flex-1 truncate">{{
-                                        req.name
-                                    }}</span>
-                                    <ChevronRight
-                                        class="h-3 w-3 shrink-0 opacity-50 transition-opacity group-hover:opacity-100"
-                                    />
-                                </button>
+                                        Root Endpoints
+                                    </h4>
+                                    <a
+                                        v-for="req in rootRequests"
+                                        :key="req.id"
+                                        :href="`#${req.id}`"
+                                        @click.prevent="selectRequest(req.id)"
+                                        class="group flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-md p-1.5 text-left text-xs no-underline transition-colors"
+                                        :class="
+                                            selectedRequestId === req.id
+                                                ? 'border border-border/50 bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:bg-muted'
+                                        "
+                                    >
+                                        <span
+                                            class="inline-flex w-10 shrink-0 items-center justify-center rounded border px-1 py-0.5 text-center text-[8px] leading-none font-bold uppercase select-none"
+                                            :class="getMethodClass(req.method)"
+                                        >
+                                            {{ req.method }}
+                                        </span>
+                                        <span class="flex-1 truncate">{{
+                                            req.name
+                                        }}</span>
+                                        <ChevronRight
+                                            class="h-3 w-3 shrink-0 opacity-50 transition-opacity group-hover:opacity-100"
+                                        />
+                                    </a>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </aside>
-            </ResizablePanel>
+                    </aside>
+                </ResizablePanel>
 
-            <ResizableHandle id="public-viewer-handle-1" with-handle />
+                <ResizableHandle
+                    id="public-viewer-handle-1"
+                    with-handle
+                    class="max-md:hidden"
+                />
 
-            <!-- Column 2: Center Content & Markdown Reader -->
-            <ResizablePanel
-                id="public-viewer-content-panel"
-                :default-size="50"
-                :min-size="25"
-                class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
-            >
-                <main
-                    class="h-full min-h-0 min-w-0 flex-1 overflow-y-auto p-6 select-text lg:p-8"
+                <!-- Column 2: Center Content & Markdown Reader -->
+                <ResizablePanel
+                    id="public-viewer-content-panel"
+                    :default-size="50"
+                    :min-size="25"
+                    class="flex min-h-0 min-w-0 flex-col max-md:!h-auto max-md:!w-full max-md:!flex-none max-md:!overflow-visible md:h-full md:overflow-hidden"
                 >
-                    <!-- Overview Guide View -->
-                    <div
-                        v-if="selectedRequestId === null"
-                        class="animate-in space-y-8 duration-300 fade-in"
+                    <main
+                        class="min-h-0 min-w-0 flex-1 p-5 select-text md:h-full md:overflow-y-auto lg:p-8"
                     >
+                        <!-- Overview Guide View -->
                         <div
-                            class="prose dark:prose-invert max-w-none"
-                            v-html="introHtml"
-                        ></div>
-
-                        <!-- Global Auth Information (if present) -->
-                        <div
-                            v-if="props.documentation.auth_info"
-                            class="mt-8 rounded-xl border border-border bg-muted/20 p-5"
+                            v-if="selectedRequestId === null"
+                            class="animate-in space-y-8 duration-300 fade-in"
                         >
-                            <h3
-                                class="mb-3 flex items-center gap-1.5 text-sm font-extrabold tracking-widest text-foreground uppercase"
-                            >
-                                <Sparkles class="h-4 w-4 text-primary" />
-                                Authentication Guide
-                            </h3>
                             <div
-                                class="prose dark:prose-invert max-w-none text-xs"
-                                v-html="authHtml"
+                                class="prose dark:prose-invert max-w-none"
+                                v-html="introHtml"
                             ></div>
-                        </div>
-                    </div>
 
-                    <!-- Endpoint Documentation View -->
-                    <div
-                        v-else-if="activeRequest"
-                        class="animate-in space-y-6 duration-200 fade-in"
-                    >
-                        <!-- Method + Name -->
-                        <div>
-                            <div class="mb-2 flex items-center gap-2">
-                                <span
-                                    class="inline-flex items-center justify-center rounded border px-2 py-0.5 text-[10px] leading-none font-bold uppercase select-none"
-                                    :class="
-                                        getMethodClass(activeRequest.method)
-                                    "
-                                >
-                                    {{ activeRequest.method }}
-                                </span>
-                                <span
-                                    class="text-xs font-bold tracking-widest text-foreground uppercase"
-                                    >API Endpoint</span
-                                >
-                            </div>
+                            <!-- Global Auth Information (if present) -->
                             <div
-                                class="flex items-center justify-between gap-4"
+                                v-if="props.documentation.auth_info"
+                                class="mt-8 rounded-xl border border-border bg-muted/20 p-5"
                             >
-                                <h2
-                                    class="text-xl font-extrabold tracking-tight text-foreground"
+                                <h3
+                                    class="mb-3 flex items-center gap-1.5 text-sm font-extrabold tracking-widest text-foreground uppercase"
                                 >
-                                    {{ activeRequest.name }}
-                                </h2>
+                                    <Sparkles class="h-4 w-4 text-primary" />
+                                    Authentication Guide
+                                </h3>
+                                <div
+                                    class="prose dark:prose-invert max-w-none text-xs"
+                                    v-html="authHtml"
+                                ></div>
+                            </div>
+                        </div>
+
+                        <!-- Endpoint Documentation View -->
+                        <div
+                            v-else-if="activeRequest"
+                            class="animate-in space-y-6 duration-200 fade-in"
+                        >
+                            <!-- Method + Name -->
+                            <div>
+                                <div class="mb-2 flex items-center gap-2">
+                                    <span
+                                        class="inline-flex items-center justify-center rounded border px-2 py-0.5 text-[10px] leading-none font-bold uppercase select-none"
+                                        :class="
+                                            getMethodClass(activeRequest.method)
+                                        "
+                                    >
+                                        {{ activeRequest.method }}
+                                    </span>
+                                    <span
+                                        class="text-xs font-bold tracking-widest text-foreground uppercase"
+                                        >API Endpoint</span
+                                    >
+                                </div>
+                                <div
+                                    class="flex items-center justify-between gap-4"
+                                >
+                                    <h1
+                                        class="text-xl font-extrabold tracking-tight text-foreground"
+                                    >
+                                        {{ activeRequest.name }}
+                                    </h1>
+                                    <button
+                                        @click="copyPermalink(activeRequest.id)"
+                                        class="flex shrink-0 items-center gap-1.5 rounded-md border border-border/50 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-foreground uppercase transition-colors hover:bg-muted/50 hover:text-foreground"
+                                        title="Copy documentation permalink"
+                                    >
+                                        <Check
+                                            v-if="permalinkCopied"
+                                            class="h-3.5 w-3.5 text-emerald-500"
+                                        />
+                                        <Copy v-else class="h-3.5 w-3.5" />
+                                        <span>Permalink</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- URL Bar with copy -->
+                            <div
+                                class="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3 font-mono text-xs break-all text-foreground/80 select-all"
+                            >
+                                <span class="truncate">{{
+                                    substituteEnvVariables(
+                                        activeRequest.url ||
+                                            'No URL configured',
+                                    )
+                                }}</span>
                                 <button
-                                    @click="copyPermalink(activeRequest.id)"
-                                    class="flex shrink-0 items-center gap-1.5 rounded-md border border-border/50 px-2.5 py-1.5 text-[10px] font-bold tracking-wider text-foreground uppercase transition-colors hover:bg-muted/50 hover:text-foreground"
-                                    title="Copy documentation permalink"
+                                    @click="
+                                        copyEndpointUrl(
+                                            substituteEnvVariables(
+                                                activeRequest.url || '',
+                                            ),
+                                        )
+                                    "
+                                    class="shrink-0 rounded p-1 text-foreground transition-colors hover:bg-border hover:text-foreground"
+                                    title="Copy URL Path"
                                 >
                                     <Check
-                                        v-if="permalinkCopied"
+                                        v-if="pathCopied"
                                         class="h-3.5 w-3.5 text-emerald-500"
                                     />
                                     <Copy v-else class="h-3.5 w-3.5" />
-                                    <span>Permalink</span>
                                 </button>
                             </div>
-                        </div>
 
-                        <!-- URL Bar with copy -->
-                        <div
-                            class="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3 font-mono text-xs break-all text-foreground/80 select-all"
-                        >
-                            <span class="truncate">{{
-                                substituteEnvVariables(
-                                    activeRequest.url || 'No URL configured',
-                                )
-                            }}</span>
-                            <button
-                                @click="
-                                    copyEndpointUrl(
-                                        substituteEnvVariables(
-                                            activeRequest.url || '',
-                                        ),
-                                    )
-                                "
-                                class="shrink-0 rounded p-1 text-foreground transition-colors hover:bg-border hover:text-foreground"
-                                title="Copy URL Path"
-                            >
-                                <Check
-                                    v-if="pathCopied"
-                                    class="h-3.5 w-3.5 text-emerald-500"
-                                />
-                                <Copy v-else class="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-
-                        <!-- Markdown Description -->
-                        <div
-                            class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
-                            v-html="requestDescHtml"
-                        ></div>
-
-                        <!-- Path Variables -->
-                        <div
-                            v-if="parsedPathVariables.length > 0"
-                            class="space-y-3"
-                        >
-                            <h4
-                                class="text-xs font-bold tracking-wider text-foreground uppercase"
-                            >
-                                Path Variables
-                            </h4>
-                            <div class="overflow-hidden rounded-lg border">
-                                <table
-                                    class="min-w-full divide-y divide-border text-xs"
-                                >
-                                    <thead class="bg-muted/40">
-                                        <tr>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Variable
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Description
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody
-                                        class="divide-y divide-border bg-card"
-                                    >
-                                        <tr
-                                            v-for="param in parsedPathVariables"
-                                            :key="param.key"
-                                        >
-                                            <td
-                                                class="px-4 py-2 font-mono font-semibold text-foreground"
-                                            >
-                                                {{ param.key }}
-                                                <span
-                                                    class="ml-1 text-[10px] text-red-500"
-                                                    >*</span
-                                                >
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 text-foreground/80"
-                                            >
-                                                {{ param.description }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Request Headers & Query Params Tables (if present) -->
-                        <div v-if="parsedHeaders.length > 0" class="space-y-3">
-                            <h4
-                                class="text-xs font-bold tracking-wider text-foreground uppercase"
-                            >
-                                Request Headers
-                            </h4>
-                            <div class="overflow-hidden rounded-lg border">
-                                <table
-                                    class="min-w-full divide-y divide-border text-xs"
-                                >
-                                    <thead class="bg-muted/40">
-                                        <tr>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Header key
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Type
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Mock Value
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody
-                                        class="divide-y divide-border bg-card"
-                                    >
-                                        <tr
-                                            v-for="header in parsedHeaders"
-                                            :key="header.key"
-                                        >
-                                            <td
-                                                class="px-4 py-2 font-mono font-semibold text-foreground"
-                                            >
-                                                {{ header.key }}
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-[10px] text-foreground"
-                                            >
-                                                string
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-foreground/80 select-all"
-                                            >
-                                                {{ header.value }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Request Body (Form / URLEncoded) -->
-                        <div
-                            v-if="parsedBodyItems.length > 0"
-                            class="space-y-3"
-                        >
-                            <h4
-                                class="text-xs font-bold tracking-wider text-foreground uppercase"
-                            >
-                                Request Body
-                            </h4>
-                            <div class="overflow-hidden rounded-lg border">
-                                <table
-                                    class="min-w-full divide-y divide-border text-xs"
-                                >
-                                    <thead class="bg-muted/40">
-                                        <tr>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Key
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Type
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Description
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody
-                                        class="divide-y divide-border bg-card"
-                                    >
-                                        <tr
-                                            v-for="item in parsedBodyItems"
-                                            :key="item.key"
-                                        >
-                                            <td
-                                                class="px-4 py-2 font-mono font-semibold text-foreground"
-                                            >
-                                                <div
-                                                    v-if="item.isChild"
-                                                    class="flex items-center gap-1.5 pl-4"
-                                                >
-                                                    <span
-                                                        class="text-[11px] font-normal text-muted-foreground/70"
-                                                        >↳</span
-                                                    >
-                                                    <span>{{
-                                                        item.displayKey
-                                                    }}</span>
-                                                    <span
-                                                        v-if="item.required"
-                                                        class="text-[10px] text-red-500"
-                                                        >*</span
-                                                    >
-                                                </div>
-                                                <div
-                                                    v-else
-                                                    class="flex items-center gap-1.5"
-                                                >
-                                                    <span>{{
-                                                        item.displayKey ||
-                                                        item.key
-                                                    }}</span>
-                                                    <span
-                                                        v-if="item.required"
-                                                        class="text-[10px] text-red-500"
-                                                        >*</span
-                                                    >
-                                                </div>
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-[10px] text-foreground"
-                                            >
-                                                {{ item.dataType || 'string' }}
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-foreground/80 select-all"
-                                            >
-                                                {{ item.description || '' }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div
-                            v-else-if="rawBodyContent"
-                            class="flex flex-col gap-3"
-                        >
-                            <h4
-                                class="text-xs font-semibold tracking-wider text-foreground/80 uppercase"
-                            >
-                                Request Body (Raw -
-                                {{ rawBodyContent.language }})
-                            </h4>
+                            <!-- Markdown Description -->
                             <div
-                                class="overflow-hidden rounded-lg border bg-card"
-                            >
-                                <pre
-                                    class="p-4 font-mono text-xs break-all whitespace-pre-wrap text-foreground"
-                                    >{{ rawBodyContent.content }}</pre
-                                >
-                            </div>
-                        </div>
+                                class="prose dark:prose-invert max-w-none text-sm leading-relaxed"
+                                v-html="requestDescHtml"
+                            ></div>
 
-                        <!-- Query Parameters -->
-                        <div
-                            v-if="parsedQueryParams.length > 0"
-                            class="space-y-3"
-                        >
-                            <h4
-                                class="text-xs font-bold tracking-wider text-foreground uppercase"
+                            <!-- Path Variables -->
+                            <div
+                                v-if="parsedPathVariables.length > 0"
+                                class="space-y-3"
                             >
-                                Query Parameters
-                            </h4>
-                            <div class="overflow-hidden rounded-lg border">
-                                <table
-                                    class="min-w-full divide-y divide-border text-xs"
+                                <h4
+                                    class="text-xs font-bold tracking-wider text-foreground uppercase"
                                 >
-                                    <thead class="bg-muted/40">
-                                        <tr>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Parameter
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Type
-                                            </th>
-                                            <th
-                                                class="px-4 py-2 text-left font-semibold text-foreground"
-                                            >
-                                                Value
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody
-                                        class="divide-y divide-border bg-card"
+                                    Path Variables
+                                </h4>
+                                <div class="overflow-hidden rounded-lg border">
+                                    <table
+                                        class="min-w-full divide-y divide-border text-xs"
                                     >
-                                        <tr
-                                            v-for="param in parsedQueryParams"
-                                            :key="param.key"
+                                        <thead class="bg-muted/40">
+                                            <tr>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Variable
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Description
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody
+                                            class="divide-y divide-border bg-card"
                                         >
-                                            <td
-                                                class="px-4 py-2 font-mono font-semibold text-foreground"
+                                            <tr
+                                                v-for="param in parsedPathVariables"
+                                                :key="param.key"
                                             >
-                                                {{ param.key }}
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-[10px] text-foreground"
+                                                <td
+                                                    class="px-4 py-2 font-mono font-semibold text-foreground"
+                                                >
+                                                    {{ param.key }}
+                                                    <span
+                                                        class="ml-1 text-[10px] text-red-500"
+                                                        >*</span
+                                                    >
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 text-foreground/80"
+                                                >
+                                                    {{ param.description }}
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Request Headers & Query Params Tables (if present) -->
+                            <div
+                                v-if="parsedHeaders.length > 0"
+                                class="space-y-3"
+                            >
+                                <h4
+                                    class="text-xs font-bold tracking-wider text-foreground uppercase"
+                                >
+                                    Request Headers
+                                </h4>
+                                <div class="overflow-hidden rounded-lg border">
+                                    <table
+                                        class="min-w-full divide-y divide-border text-xs"
+                                    >
+                                        <thead class="bg-muted/40">
+                                            <tr>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Header key
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Type
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Mock Value
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody
+                                            class="divide-y divide-border bg-card"
+                                        >
+                                            <tr
+                                                v-for="header in parsedHeaders"
+                                                :key="header.key"
                                             >
-                                                string
-                                            </td>
-                                            <td
-                                                class="px-4 py-2 font-mono text-foreground/80 select-all"
+                                                <td
+                                                    class="px-4 py-2 font-mono font-semibold text-foreground"
+                                                >
+                                                    {{ header.key }}
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-[10px] text-foreground"
+                                                >
+                                                    string
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-foreground/80 select-all"
+                                                >
+                                                    {{ header.value }}
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Request Body (Form / URLEncoded) -->
+                            <div
+                                v-if="parsedBodyItems.length > 0"
+                                class="space-y-3"
+                            >
+                                <h4
+                                    class="text-xs font-bold tracking-wider text-foreground uppercase"
+                                >
+                                    Request Body
+                                </h4>
+                                <div class="overflow-hidden rounded-lg border">
+                                    <table
+                                        class="min-w-full divide-y divide-border text-xs"
+                                    >
+                                        <thead class="bg-muted/40">
+                                            <tr>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Key
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Type
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Description
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody
+                                            class="divide-y divide-border bg-card"
+                                        >
+                                            <tr
+                                                v-for="item in parsedBodyItems"
+                                                :key="item.key"
                                             >
-                                                {{ param.value }}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
+                                                <td
+                                                    class="px-4 py-2 font-mono font-semibold text-foreground"
+                                                >
+                                                    <div
+                                                        v-if="item.isChild"
+                                                        class="flex items-center gap-1.5 pl-4"
+                                                    >
+                                                        <span
+                                                            class="text-[11px] font-normal text-muted-foreground/70"
+                                                            >↳</span
+                                                        >
+                                                        <span>{{
+                                                            item.displayKey
+                                                        }}</span>
+                                                        <span
+                                                            v-if="item.required"
+                                                            class="text-[10px] text-red-500"
+                                                            >*</span
+                                                        >
+                                                    </div>
+                                                    <div
+                                                        v-else
+                                                        class="flex items-center gap-1.5"
+                                                    >
+                                                        <span>{{
+                                                            item.displayKey ||
+                                                            item.key
+                                                        }}</span>
+                                                        <span
+                                                            v-if="item.required"
+                                                            class="text-[10px] text-red-500"
+                                                            >*</span
+                                                        >
+                                                    </div>
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-[10px] text-foreground"
+                                                >
+                                                    {{
+                                                        item.dataType ||
+                                                        'string'
+                                                    }}
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-foreground/80 select-all"
+                                                >
+                                                    {{ item.description || '' }}
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div
+                                v-else-if="rawBodyContent"
+                                class="flex flex-col gap-3"
+                            >
+                                <h4
+                                    class="text-xs font-semibold tracking-wider text-foreground/80 uppercase"
+                                >
+                                    Request Body (Raw -
+                                    {{ rawBodyContent.language }})
+                                </h4>
+                                <div
+                                    class="overflow-hidden rounded-lg border bg-card"
+                                >
+                                    <pre
+                                        class="p-4 font-mono text-xs break-all whitespace-pre-wrap text-foreground"
+                                        >{{ rawBodyContent.content }}</pre
+                                    >
+                                </div>
+                            </div>
+
+                            <!-- Query Parameters -->
+                            <div
+                                v-if="parsedQueryParams.length > 0"
+                                class="space-y-3"
+                            >
+                                <h4
+                                    class="text-xs font-bold tracking-wider text-foreground uppercase"
+                                >
+                                    Query Parameters
+                                </h4>
+                                <div class="overflow-hidden rounded-lg border">
+                                    <table
+                                        class="min-w-full divide-y divide-border text-xs"
+                                    >
+                                        <thead class="bg-muted/40">
+                                            <tr>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Parameter
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Type
+                                                </th>
+                                                <th
+                                                    class="px-4 py-2 text-left font-semibold text-foreground"
+                                                >
+                                                    Value
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody
+                                            class="divide-y divide-border bg-card"
+                                        >
+                                            <tr
+                                                v-for="param in parsedQueryParams"
+                                                :key="param.key"
+                                            >
+                                                <td
+                                                    class="px-4 py-2 font-mono font-semibold text-foreground"
+                                                >
+                                                    {{ param.key }}
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-[10px] text-foreground"
+                                                >
+                                                    string
+                                                </td>
+                                                <td
+                                                    class="px-4 py-2 font-mono text-foreground/80 select-all"
+                                                >
+                                                    {{ param.value }}
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </main>
-            </ResizablePanel>
+                    </main>
+                </ResizablePanel>
 
-            <ResizableHandle id="public-viewer-handle-2" with-handle />
+                <ResizableHandle
+                    id="public-viewer-handle-2"
+                    with-handle
+                    class="max-md:hidden"
+                />
 
-            <!-- Column 3: Code Snippets & Response Mock Examples -->
-            <ResizablePanel
-                id="public-viewer-code-panel"
-                :default-size="30"
-                :min-size="20"
-                :max-size="50"
-                class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
-            >
-                <aside
-                    class="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto bg-muted/15 p-6 select-text"
+                <!-- Column 3: Code Snippets & Response Mock Examples -->
+                <ResizablePanel
+                    id="public-viewer-code-panel"
+                    :default-size="30"
+                    :min-size="20"
+                    :max-size="50"
+                    class="flex min-h-0 min-w-0 flex-col max-md:!h-auto max-md:!w-full max-md:!flex-none max-md:!overflow-visible max-md:border-t max-md:border-border md:h-full md:overflow-hidden"
                 >
-                    <!-- If overview guide is selected, show general greeting details -->
-                    <div
-                        v-if="selectedRequestId === null"
-                        class="flex h-full flex-col items-center justify-center gap-4 px-6 py-12 text-center"
+                    <aside
+                        class="flex min-h-0 min-w-0 flex-1 flex-col gap-6 bg-muted/15 p-5 select-text md:h-full md:overflow-y-auto lg:p-6"
                     >
+                        <!-- If overview guide is selected, show general greeting details -->
                         <div
-                            class="mb-2 rounded-full border border-primary/20 bg-primary/10 p-4 shadow-xs"
+                            v-if="selectedRequestId === null"
+                            class="flex h-full flex-col items-center justify-center gap-4 px-6 py-12 text-center"
                         >
-                            <Sparkles class="h-7 w-7 text-primary" />
-                        </div>
-                        <h3 class="text-sm font-bold text-foreground">
-                            API Reference Interactive Console
-                        </h3>
-                        <p class="max-w-[280px] text-xs text-muted-foreground">
-                            Select any request endpoint in the left navigation
-                            sidebar to view interactive request code snippets
-                            and live response examples instantly.
-                        </p>
-                    </div>
-
-                    <template v-else-if="activeRequest">
-                        <!-- Code Snippet Box -->
-                        <div class="space-y-2">
-                            <h4
-                                class="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase"
-                            >
-                                <Terminal class="h-4 w-4" />
-                                Request Snippet
-                            </h4>
-
                             <div
-                                class="flex flex-col overflow-hidden rounded-xl border border-border bg-zinc-50 shadow-md dark:bg-zinc-950"
+                                class="mb-2 rounded-full border border-primary/20 bg-primary/10 p-4 shadow-xs"
                             >
-                                <!-- Snippet Language Header Selector -->
-                                <div
-                                    class="flex items-center justify-between border-b border-border bg-zinc-100 px-3 py-1.5 select-none dark:border-zinc-800 dark:bg-zinc-900"
+                                <Sparkles class="h-7 w-7 text-primary" />
+                            </div>
+                            <h3 class="text-sm font-bold text-foreground">
+                                API Reference Interactive Console
+                            </h3>
+                            <p
+                                class="max-w-[280px] text-xs text-muted-foreground"
+                            >
+                                Select any request endpoint in the left
+                                navigation sidebar to view interactive request
+                                code snippets and live response examples
+                                instantly.
+                            </p>
+                        </div>
+
+                        <template v-else-if="activeRequest">
+                            <!-- Code Snippet Box -->
+                            <div class="space-y-2">
+                                <h4
+                                    class="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase"
                                 >
+                                    <Terminal class="h-4 w-4" />
+                                    Request Snippet
+                                </h4>
+
+                                <div
+                                    class="flex flex-col overflow-hidden rounded-xl border border-border bg-zinc-50 shadow-md dark:bg-zinc-950"
+                                >
+                                    <!-- Snippet Language Header Selector -->
                                     <div
-                                        class="flex items-center gap-1 text-[10px] font-bold tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
+                                        class="flex items-center justify-between border-b border-border bg-zinc-100 px-3 py-1.5 select-none dark:border-zinc-800 dark:bg-zinc-900"
                                     >
-                                        <Code class="h-3.5 w-3.5" />
-                                        Languages
-                                    </div>
-                                    <div class="flex items-center gap-1.5">
-                                        <select
-                                            v-model="selectedLang"
-                                            class="h-7 cursor-pointer border-0 bg-transparent text-[11px] font-bold text-zinc-700 focus:outline-hidden dark:text-zinc-300"
+                                        <div
+                                            class="flex items-center gap-1 text-[10px] font-bold tracking-wider text-zinc-500 uppercase dark:text-zinc-400"
                                         >
-                                            <option
-                                                value="curl"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                            <Code class="h-3.5 w-3.5" />
+                                            Languages
+                                        </div>
+                                        <div class="flex items-center gap-1.5">
+                                            <select
+                                                v-model="selectedLang"
+                                                class="h-7 cursor-pointer border-0 bg-transparent text-[11px] font-bold text-zinc-700 focus:outline-hidden dark:text-zinc-300"
                                             >
-                                                cURL
-                                            </option>
-                                            <option
-                                                value="fetch"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                <option
+                                                    value="curl"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    cURL
+                                                </option>
+                                                <option
+                                                    value="fetch"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    Javascript Fetch
+                                                </option>
+                                                <option
+                                                    value="axios"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    Axios
+                                                </option>
+                                                <option
+                                                    value="python"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    Python Requests
+                                                </option>
+                                                <option
+                                                    value="go"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    Go http
+                                                </option>
+                                                <option
+                                                    value="php-guzzle"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    PHP Guzzle
+                                                </option>
+                                                <option
+                                                    value="php-curl"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    PHP cURL
+                                                </option>
+                                                <option
+                                                    value="java"
+                                                    class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                                                >
+                                                    Java HttpClient
+                                                </option>
+                                            </select>
+                                            <button
+                                                @click="copySnippet"
+                                                class="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
+                                                title="Copy Snippet"
                                             >
-                                                Javascript Fetch
-                                            </option>
-                                            <option
-                                                value="axios"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                Axios
-                                            </option>
-                                            <option
-                                                value="python"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                Python Requests
-                                            </option>
-                                            <option
-                                                value="go"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                Go http
-                                            </option>
-                                            <option
-                                                value="php-guzzle"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                PHP Guzzle
-                                            </option>
-                                            <option
-                                                value="php-curl"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                PHP cURL
-                                            </option>
-                                            <option
-                                                value="java"
-                                                class="bg-white text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                                            >
-                                                Java HttpClient
-                                            </option>
-                                        </select>
-                                        <button
-                                            @click="copySnippet"
-                                            class="rounded p-1 text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"
-                                            title="Copy Snippet"
-                                        >
-                                            <Check
-                                                v-if="copiedState"
-                                                class="h-3.5 w-3.5 text-emerald-400"
-                                            />
-                                            <Copy v-else class="h-3.5 w-3.5" />
-                                        </button>
+                                                <Check
+                                                    v-if="copiedState"
+                                                    class="h-3.5 w-3.5 text-emerald-400"
+                                                />
+                                                <Copy
+                                                    v-else
+                                                    class="h-3.5 w-3.5"
+                                                />
+                                            </button>
+                                        </div>
                                     </div>
+
+                                    <!-- Snippet Body -->
+                                    <pre
+                                        class="max-h-[300px] overflow-x-auto p-4 font-mono text-xs leading-relaxed whitespace-pre text-zinc-800 select-all dark:text-zinc-300"
+                                    ><code v-html="highlightedCode"></code></pre>
                                 </div>
-
-                                <!-- Snippet Body -->
-                                <pre
-                                    class="max-h-[300px] overflow-x-auto p-4 font-mono text-xs leading-relaxed whitespace-pre text-zinc-800 select-all dark:text-zinc-300"
-                                ><code v-html="highlightedCode"></code></pre>
                             </div>
-                        </div>
 
-                        <!-- Mock Response Examples -->
-                        <div
-                            v-if="
-                                activeRequest.examples &&
-                                activeRequest.examples.length > 0
-                            "
-                            class="space-y-4"
-                        >
-                            <h4
-                                class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
-                            >
-                                Response Examples
-                            </h4>
-
+                            <!-- Mock Response Examples -->
                             <div
-                                v-for="example in activeRequest.examples"
-                                :key="example.id"
-                                class="overflow-hidden rounded-xl border border-border bg-zinc-50 shadow-md dark:bg-zinc-950"
+                                v-if="
+                                    activeRequest.examples &&
+                                    activeRequest.examples.length > 0
+                                "
+                                class="space-y-4"
                             >
-                                <!-- Example Header -->
-                                <div
-                                    class="flex items-center justify-between border-b border-border bg-zinc-100 px-3 py-2 select-none dark:border-zinc-800 dark:bg-zinc-900"
+                                <h4
+                                    class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
                                 >
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class="h-2 w-2 rounded-full"
-                                            :class="
-                                                example.status_code >= 200 &&
-                                                example.status_code < 300
-                                                    ? 'bg-emerald-500'
-                                                    : 'bg-rose-500'
-                                            "
-                                        ></span>
-                                        <span
-                                            class="text-[11px] font-bold text-zinc-700 dark:text-zinc-300"
-                                        >
-                                            {{ example.status_code }} -
-                                            {{ example.name }}
-                                        </span>
-                                    </div>
-                                </div>
+                                    Response Examples
+                                </h4>
 
-                                <!-- Example Body -->
-                                <pre
-                                    class="max-h-[350px] overflow-x-auto p-4 font-mono text-[11px] leading-relaxed whitespace-pre text-zinc-800 select-all dark:text-zinc-300"
-                                ><code>{{ example.body || '{\n  "status": "empty"\n}' }}</code></pre>
+                                <div
+                                    v-for="example in activeRequest.examples"
+                                    :key="example.id"
+                                    class="overflow-hidden rounded-xl border border-border bg-zinc-50 shadow-md dark:bg-zinc-950"
+                                >
+                                    <!-- Example Header -->
+                                    <div
+                                        class="flex items-center justify-between border-b border-border bg-zinc-100 px-3 py-2 select-none dark:border-zinc-800 dark:bg-zinc-900"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <span
+                                                class="h-2 w-2 rounded-full"
+                                                :class="
+                                                    example.status_code >=
+                                                        200 &&
+                                                    example.status_code < 300
+                                                        ? 'bg-emerald-500'
+                                                        : 'bg-rose-500'
+                                                "
+                                            ></span>
+                                            <span
+                                                class="text-[11px] font-bold text-zinc-700 dark:text-zinc-300"
+                                            >
+                                                {{ example.status_code }} -
+                                                {{ example.name }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Example Body -->
+                                    <pre
+                                        class="max-h-[350px] overflow-x-auto p-4 font-mono text-[11px] leading-relaxed whitespace-pre text-zinc-800 select-all dark:text-zinc-300"
+                                    ><code>{{ example.body || '{\n  "status": "empty"\n}' }}</code></pre>
+                                </div>
                             </div>
-                        </div>
-                    </template>
-                </aside>
-            </ResizablePanel>
-        </ResizablePanelGroup>
+                        </template>
+                    </aside>
+                </ResizablePanel>
+            </ResizablePanelGroup>
+        </div>
         <div v-else class="flex flex-1 items-center justify-center p-6">
             <div
                 class="mx-auto max-w-xl space-y-4 rounded-2xl border border-dashed border-border bg-muted/10 px-6 py-16 text-center"
