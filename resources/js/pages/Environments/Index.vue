@@ -449,34 +449,39 @@ const executeReplace = async () => {
 
             <ScrollArea class="flex-1">
                 <div class="space-y-1.5 p-2">
-                    <button
+                    <div
                         v-for="env in filteredEnvironments"
                         :key="env.id"
-                        type="button"
-                        @click="selectEnv(env)"
                         :class="[
-                            'group flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left transition-colors',
+                            'group flex w-full items-center justify-between rounded-md border pr-2 transition-colors',
                             selectedEnvId === env.id
                                 ? 'border-accent/20 bg-accent font-medium text-accent-foreground shadow-sm'
                                 : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                         ]"
                     >
-                        <div class="flex min-w-0 items-center gap-2.5">
-                            <div
-                                class="h-2 w-2 shrink-0 rounded-full bg-primary/70"
-                            />
-                            <span class="truncate font-mono text-xs">{{
-                                env.name
-                            }}</span>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-1.5">
+                        <button
+                            type="button"
+                            @click="selectEnv(env)"
+                            class="flex min-w-0 flex-1 items-center justify-between gap-2 py-2.5 pl-3 text-left"
+                        >
+                            <div class="flex min-w-0 items-center gap-2.5">
+                                <div
+                                    class="h-2 w-2 shrink-0 rounded-full bg-primary/70"
+                                />
+                                <span class="truncate font-mono text-xs">{{
+                                    env.name
+                                }}</span>
+                            </div>
                             <span
                                 v-if="store.activeEnvironment?.id === env.id"
                                 class="shrink-0 rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
                             >
                                 Active
                             </span>
+                        </button>
+                        <div class="ml-1.5 flex shrink-0 items-center">
                             <Button
+                                type="button"
                                 variant="ghost"
                                 size="icon"
                                 class="h-6 w-6 rounded text-muted-foreground opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
@@ -489,7 +494,7 @@ const executeReplace = async () => {
                                 <Trash2 class="h-3 w-3" />
                             </Button>
                         </div>
-                    </button>
+                    </div>
 
                     <div
                         v-if="filteredEnvironments.length === 0"

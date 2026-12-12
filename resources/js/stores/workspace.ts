@@ -1121,9 +1121,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     const environments = ref<EnvironmentItem[]>([]);
     const activeEnvironment = ref<EnvironmentItem | null>(null);
+    const hasHydrated = ref(false);
 
     const loadSavedActiveEnvironment = () => {
-        if (typeof window === 'undefined') {
+        if (typeof window === 'undefined' || !hasHydrated.value) {
             return;
         }
 
@@ -1136,6 +1137,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
                 activeEnvironment.value = found;
             }
         }
+    };
+
+    const markHydrated = () => {
+        if (hasHydrated.value) {
+            return;
+        }
+
+        hasHydrated.value = true;
+        loadSavedActiveEnvironment();
     };
 
     const setEnvironments = (envs: any) => {
@@ -1419,6 +1429,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         moveFolder,
         refreshCollections,
         setEnvironments,
+        markHydrated,
         setActiveEnvironment,
         createEnvironment,
         updateEnvironment,

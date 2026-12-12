@@ -33,6 +33,7 @@ const handleBeforeUnload = (e: BeforeUnloadEvent) => {
 };
 
 onMounted(() => {
+    useWorkspaceStore().markHydrated();
     window.addEventListener('beforeunload', handleBeforeUnload);
 });
 
