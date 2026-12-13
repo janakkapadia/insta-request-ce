@@ -87,6 +87,7 @@ export interface CollectionItem {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
+    const hasHydrated = ref(false);
     const collections = ref<CollectionItem[]>([]);
     const selectedCollection = ref<CollectionItem | null>(null);
     const selectedRequest = ref<RequestItem | null>(null);
@@ -252,6 +253,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             );
             selectedCollection.value = fresh || merged[0] || null;
         } else if (
+            hasHydrated.value &&
             merged.length > 0 &&
             typeof window !== 'undefined' &&
             window.location.pathname.includes('/collections')
@@ -1121,7 +1123,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     const environments = ref<EnvironmentItem[]>([]);
     const activeEnvironment = ref<EnvironmentItem | null>(null);
-    const hasHydrated = ref(false);
 
     const loadSavedActiveEnvironment = () => {
         if (typeof window === 'undefined' || !hasHydrated.value) {
@@ -1146,6 +1147,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
         hasHydrated.value = true;
         loadSavedActiveEnvironment();
+
+        if (
+            typeof window !== 'undefined' &&
+            window.location.pathname.includes('/collections') &&
+            collections.value.length > 0 &&
+            !selectedCollection.value
+        ) {
+            selectedCollection.value = collections.value[0];
+        }
     };
 
     const setEnvironments = (envs: any) => {
