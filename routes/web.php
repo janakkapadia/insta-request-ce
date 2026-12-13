@@ -2,6 +2,7 @@
 
 use App\Domains\Collections\Controllers\CollectionsController;
 use App\Domains\Documentation\Controllers\DocumentationController;
+use App\Domains\Documentation\Controllers\SeoDiscoveryController;
 use App\Domains\Documentation\Models\CollectionDocumentation;
 use App\Domains\Environments\Controllers\EnvironmentsController;
 use App\Domains\History\Controllers\HistoryController;
@@ -103,6 +104,11 @@ Route::middleware(['auth', 'verified', EnsureTeamMembership::class])
         Route::get('members', [MembersController::class, 'index'])->name('teams.members');
         Route::put('teams/{team}/permissions', [TeamPermissionsController::class, 'update'])->name('teams.permissions.update');
     });
+
+// Public SEO & AI Discovery Endpoints
+Route::get('sitemap.xml', [SeoDiscoveryController::class, 'sitemap'])->name('seo.sitemap');
+Route::get('robots.txt', [SeoDiscoveryController::class, 'robots'])->name('seo.robots');
+Route::get('llms.txt', [SeoDiscoveryController::class, 'llmsTxt'])->name('seo.llms');
 
 // Public Documentation Portal
 Route::get('docs', [DocumentationController::class, 'publicIndex'])->name('documentation.public.index');

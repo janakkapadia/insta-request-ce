@@ -5,6 +5,7 @@ namespace App\Domains\Documentation\Controllers;
 use App\Domains\Collections\Models\Collection;
 use App\Domains\Documentation\Models\CollectionDocumentation;
 use App\Domains\Documentation\Models\RequestResponseExample;
+use App\Domains\Documentation\Services\DocumentationSeoService;
 use App\Domains\Environments\Models\Environment;
 use App\Domains\ImportExport\Services\ExportService;
 use App\Domains\Requests\Models\Request as ApiRequest;
@@ -19,6 +20,8 @@ use Inertia\Inertia;
 
 class DocumentationController extends Controller
 {
+    public function __construct(private readonly DocumentationSeoService $seoService) {}
+
     public function index(HttpRequest $request)
     {
         $team = $request->user()->currentTeam;
@@ -89,7 +92,27 @@ class DocumentationController extends Controller
             'environment_id' => 'nullable|uuid|exists:environments,id',
             'logo' => 'nullable|image|max:5120',
             'favicon' => 'nullable|mimes:ico,png,svg,jpeg,jpg,webp,gif|max:5120',
+            'og_image' => 'nullable|image|max:5120',
+            'settings' => 'nullable|array',
+            'settings.seo_title' => 'nullable|string|max:160',
+            'settings.seo_description' => 'nullable|string|max:320',
         ]);
+
+        $existingDoc = CollectionDocumentation::where('collection_id', $collection->id)->first();
+        $existingSettings = is_array($existingDoc?->settings) ? $existingDoc->settings : [];
+
+        if ($request->has('settings')) {
+            $preservedAssetPaths = array_intersect_key(
+                $existingSettings,
+                array_flip(['logo_path', 'favicon_path', 'og_image_path'])
+            );
+            $mergedSettings = $this->seoService->sanitizeSettings(
+                (array) $request->input('settings', []),
+                $preservedAssetPaths
+            );
+        } else {
+            $mergedSettings = $existingSettings;
+        }
 
         $doc = CollectionDocumentation::updateOrCreate(
             ['collection_id' => $collection->id],
@@ -101,33 +124,36 @@ class DocumentationController extends Controller
                 'version' => $request->input('version', '1.0.0'),
                 'markdown_intro' => $request->input('markdown_intro'),
                 'auth_info' => $request->input('auth_info'),
-                'settings' => $request->input('settings', []),
+                'settings' => $mergedSettings,
             ]
         );
 
         $settings = $doc->settings ?? [];
+        $settingsDirty = false;
 
-        if ($request->hasFile('logo')) {
-            $path = $request->file('logo')->store('documentations/logos', 'public');
-            $settings['logo_path'] = $path;
-        } elseif ($request->boolean('remove_logo')) {
-            if (isset($settings['logo_path'])) {
-                Storage::disk('public')->delete($settings['logo_path']);
-                unset($settings['logo_path']);
+        $assetMappings = [
+            ['file' => 'logo', 'remove' => 'remove_logo', 'key' => 'logo_path', 'dir' => 'documentations/logos'],
+            ['file' => 'favicon', 'remove' => 'remove_favicon', 'key' => 'favicon_path', 'dir' => 'documentations/favicons'],
+            ['file' => 'og_image', 'remove' => 'remove_og_image', 'key' => 'og_image_path', 'dir' => 'documentations/og-images'],
+        ];
+
+        foreach ($assetMappings as $asset) {
+            if ($request->hasFile($asset['file'])) {
+                if (isset($settings[$asset['key']])) {
+                    Storage::disk('public')->delete($settings[$asset['key']]);
+                }
+                $settings[$asset['key']] = $request->file($asset['file'])->store($asset['dir'], 'public');
+                $settingsDirty = true;
+            } elseif ($request->boolean($asset['remove'])) {
+                if (isset($settings[$asset['key']])) {
+                    Storage::disk('public')->delete($settings[$asset['key']]);
+                    unset($settings[$asset['key']]);
+                }
+                $settingsDirty = true;
             }
         }
 
-        if ($request->hasFile('favicon')) {
-            $path = $request->file('favicon')->store('documentations/favicons', 'public');
-            $settings['favicon_path'] = $path;
-        } elseif ($request->boolean('remove_favicon')) {
-            if (isset($settings['favicon_path'])) {
-                Storage::disk('public')->delete($settings['favicon_path']);
-                unset($settings['favicon_path']);
-            }
-        }
-
-        if ($request->hasFile('logo') || $request->hasFile('favicon') || $request->boolean('remove_logo') || $request->boolean('remove_favicon')) {
+        if ($settingsDirty) {
             $doc->settings = $settings;
             $doc->save();
         }
@@ -194,12 +220,19 @@ class DocumentationController extends Controller
         $publicDocsList = $this->getPublicDocsList();
 
         if ($publicDocsList->isEmpty()) {
+            $seo = $this->seoService->buildPublicViewerSeo(null, null);
+            $crawlerHtml = $this->seoService->buildPublicViewerCrawlerHtml(null, null);
+
             return Inertia::render('Documentation/PublicViewer', [
                 'documentation' => null,
                 'collection' => null,
                 'requests' => [],
                 'environment' => null,
                 'publicDocsList' => [],
+                'seo' => $seo,
+            ])->withViewData([
+                'seo' => $seo,
+                'crawlerHtml' => $crawlerHtml,
             ]);
         }
 
@@ -259,6 +292,8 @@ class DocumentationController extends Controller
             'Access-Control-Allow-Origin' => '*',
             'Access-Control-Allow-Methods' => 'GET, OPTIONS',
             'Access-Control-Allow-Headers' => '*',
+            'X-Robots-Tag' => 'noindex',
+            'Link' => '<'.url("/docs/{$doc->collection_id}/{$doc->public_slug}").'>; rel="canonical"',
         ]);
     }
 
@@ -305,12 +340,30 @@ class DocumentationController extends Controller
                 ->first();
         }
 
+        $seo = $this->seoService->buildPublicViewerSeo(
+            doc: $doc,
+            collection: $collection,
+            requests: $requests,
+        );
+
+        $crawlerHtml = $this->seoService->buildPublicViewerCrawlerHtml(
+            doc: $doc,
+            collection: $collection,
+            requests: $requests,
+            environment: $environment,
+            publicDocsList: $publicDocsList,
+        );
+
         return Inertia::render('Documentation/PublicViewer', [
             'documentation' => $doc,
             'collection' => $collection,
             'requests' => $requests,
             'environment' => $environment,
             'publicDocsList' => $publicDocsList,
+            'seo' => $seo,
+        ])->withViewData([
+            'seo' => $seo,
+            'crawlerHtml' => $crawlerHtml,
         ]);
     }
 }
