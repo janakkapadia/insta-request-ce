@@ -64,16 +64,11 @@ import { useWorkspaceStore } from '@/stores/workspace';
 
 const store = useWorkspaceStore();
 
-const isMac = computed(() => {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-
-    return navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-});
+const isMac = ref(false);
 
 // ── Monaco theme: track the `dark` class on <html> ──────────────────────────
 const isDark = ref(false);
+const isMounted = ref(false);
 const monacoTheme = computed(() => (isDark.value ? 'vs-dark' : 'vs'));
 
 const isHtmlResponse = computed(() => {
@@ -130,6 +125,10 @@ const handleBeforeUnload = (e: BeforeUnloadEvent) => {
 };
 
 onMounted(() => {
+    isMounted.value = true;
+    isMac.value =
+        typeof navigator !== 'undefined' &&
+        navigator.platform.toUpperCase().indexOf('MAC') >= 0;
     isDark.value =
         typeof document !== 'undefined' &&
         document.documentElement.classList.contains('dark');
@@ -3272,7 +3271,7 @@ const executeRequest = async () => {
     </ResizablePanelGroup>
 
     <!-- Teleport suggestions to body to avoid container overflow clipping -->
-    <Teleport to="body">
+    <Teleport v-if="isMounted" to="body">
         <div
             v-if="activeSuggestion && filteredSuggestions.length > 0"
             :style="{

@@ -64,11 +64,8 @@ const confirmDialog = ref({
     reqIdToClose: null as string | null,
 });
 
-const isMac =
-    typeof navigator !== 'undefined'
-        ? navigator.userAgent.includes('Mac')
-        : false;
-const isDesktop = typeof window !== 'undefined' && !!(window as any).__TAURI__;
+const isMac = ref(false);
+const isDesktop = ref(false);
 
 const closeTab = (e: Event | null, reqId: string) => {
     if (e) {
@@ -94,7 +91,7 @@ const handleKeyDown = (e: KeyboardEvent) => {
 
     // Command + T for Mac Desktop, Option + T for Mac Web, Alt + T for Windows
     const isNewRequestShortcut =
-        isMac && isDesktop ? e.metaKey && isT : e.altKey && isT;
+        isMac.value && isDesktop.value ? e.metaKey && isT : e.altKey && isT;
 
     if (isNewRequestShortcut) {
         e.preventDefault();
@@ -176,6 +173,10 @@ const commitRenameTab = async (req: any) => {
 };
 
 onMounted(() => {
+    isMac.value =
+        typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
+    isDesktop.value =
+        typeof window !== 'undefined' && !!(window as any).__TAURI__;
     window.addEventListener('keydown', handleKeyDown);
 });
 

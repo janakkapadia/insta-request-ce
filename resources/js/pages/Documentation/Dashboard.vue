@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     BookOpen,
     Globe,
@@ -21,7 +21,7 @@ import {
     Image,
     UploadCloud,
 } from 'lucide-vue-next';
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onMounted } from 'vue';
 import { toast } from 'vue-sonner';
 import DocFolderNode from '@/components/Documentation/DocFolderNode.vue';
 import { Button } from '@/components/ui/button';
@@ -118,22 +118,22 @@ const totalPrivateCount = computed(() => {
     ).length;
 });
 
-const getPublicUrl = (col: any) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+const clientOrigin = ref('');
 
-    return `${origin}/docs/${col.id}/${col.documentation?.public_slug || ''}`;
+onMounted(() => {
+    clientOrigin.value = window.location.origin;
+});
+
+const getPublicUrl = (col: any) => {
+    return `${clientOrigin.value}/docs/${col.id}/${col.documentation?.public_slug || ''}`;
 };
 
 const currentPublicUrl = computed(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-
-    return `${origin}/docs/${selectedCollectionId.value}/${publicSlug.value}`;
+    return `${clientOrigin.value}/docs/${selectedCollectionId.value}/${publicSlug.value}`;
 });
 
 const currentPublicBaseUrl = computed(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-
-    return `${origin}/docs/${selectedCollectionId.value}/`;
+    return `${clientOrigin.value}/docs/${selectedCollectionId.value}/`;
 });
 
 const copyPublicUrl = (col: any) => {
@@ -213,9 +213,10 @@ const quickTogglePublic = (col: any) => {
 };
 
 // State vars
+const page = usePage();
 const selectedCollectionId = ref<string>(props.selectedCollectionId || '');
 const isLoading = ref<boolean>(false);
-const activeTab = ref<'settings' | 'intro' | 'requests' | 'branding'>(
+const activeTab = ref<'settings' | 'branding' | 'seo' | 'intro' | 'requests'>(
     'settings',
 );
 
@@ -232,11 +233,16 @@ const markdownIntro = ref<string>('');
 const authInfo = ref<string>('');
 const docSettings = ref<any>({});
 const environmentId = ref<string>('');
+const seoTitle = ref<string>('');
+const seoDescription = ref<string>('');
+const seoNoindex = ref<boolean>(false);
 
 const logoFile = ref<File | null>(null);
 const faviconFile = ref<File | null>(null);
+const ogImageFile = ref<File | null>(null);
 const removeLogo = ref<boolean>(false);
 const removeFavicon = ref<boolean>(false);
+const removeOgImage = ref<boolean>(false);
 
 const handleLogoUpload = (e: Event) => {
     const target = e.target as HTMLInputElement;
@@ -256,6 +262,15 @@ const handleFaviconUpload = (e: Event) => {
     }
 };
 
+const handleOgImageUpload = (e: Event) => {
+    const target = e.target as HTMLInputElement;
+
+    if (target.files && target.files.length > 0) {
+        ogImageFile.value = target.files[0];
+        removeOgImage.value = false;
+    }
+};
+
 const clearLogo = () => {
     logoFile.value = null;
     removeLogo.value = true;
@@ -265,6 +280,66 @@ const clearFavicon = () => {
     faviconFile.value = null;
     removeFavicon.value = true;
 };
+
+const clearOgImage = () => {
+    ogImageFile.value = null;
+    removeOgImage.value = true;
+};
+
+const selectedCollection = computed(() => {
+    return (
+        props.collections.find((c) => c.id === selectedCollectionId.value) ||
+        null
+    );
+});
+
+const autoSeoTitle = computed(() => {
+    const name = selectedCollection.value?.name || 'API Documentation';
+    const ver = (version.value || '1.0.0').trim();
+
+    return `${name} (v${ver}) - API Reference`;
+});
+
+const previewSeoTitle = computed(() => {
+    const base = seoTitle.value.trim() || autoSeoTitle.value;
+    const appName = (page.props.name as string) || 'InstaRequest';
+
+    return `${base} - ${appName}`;
+});
+
+const autoSeoDescription = computed(() => {
+    const desc = (selectedCollection.value?.description || '').trim();
+
+    if (desc.length >= 20) {
+        return desc.length > 160 ? `${desc.slice(0, 157)}...` : desc;
+    }
+
+    const intro = markdownIntro.value
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/^#+\s+/gm, '')
+        .replace(/[*_`>|]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (intro.length >= 20) {
+        return intro.length > 160 ? `${intro.slice(0, 157)}...` : intro;
+    }
+
+    const name = selectedCollection.value?.name || 'API Documentation';
+    const ver = (version.value || '1.0.0').trim();
+    const count = editableRequestsList.value.length;
+    const label = count === 1 ? 'endpoint' : 'endpoints';
+
+    return `Explore ${name} API documentation (v${ver}) with ${count} ${label}, code snippets, and OpenAPI 3.0 specification.`;
+});
+
+const previewSeoDescription = computed(() => {
+    return seoDescription.value.trim() || autoSeoDescription.value;
+});
+
+const currentOrigin = computed(() => {
+    return clientOrigin.value;
+});
 
 // Requests of selected collection with descriptions and mock response examples
 const editableRequestsList = ref<Array<any>>([]);
@@ -412,18 +487,28 @@ watch(
             authInfo.value = newDoc.auth_info || '';
             docSettings.value = newDoc.settings || {};
             environmentId.value = newDoc.environment_id || '';
+            seoTitle.value = newDoc.settings?.seo_title || '';
+            seoDescription.value = newDoc.settings?.seo_description || '';
+            seoNoindex.value = Boolean(newDoc.settings?.seo_noindex);
 
             logoFile.value = null;
             faviconFile.value = null;
+            ogImageFile.value = null;
             removeLogo.value = false;
             removeFavicon.value = false;
+            removeOgImage.value = false;
         } else {
             docId.value = '';
             environmentId.value = '';
+            seoTitle.value = '';
+            seoDescription.value = '';
+            seoNoindex.value = false;
             logoFile.value = null;
             faviconFile.value = null;
+            ogImageFile.value = null;
             removeLogo.value = false;
             removeFavicon.value = false;
+            removeOgImage.value = false;
         }
     },
     { immediate: true },
@@ -479,6 +564,10 @@ const handleSave = () => {
         formData.append('favicon', faviconFile.value);
     }
 
+    if (ogImageFile.value) {
+        formData.append('og_image', ogImageFile.value);
+    }
+
     if (removeLogo.value) {
         formData.append('remove_logo', '1');
     }
@@ -487,10 +576,22 @@ const handleSave = () => {
         formData.append('remove_favicon', '1');
     }
 
-    // Add nested arrays/objects properly for formData
-    Object.keys(docSettings.value).forEach((key) => {
-        formData.append(`settings[${key}]`, docSettings.value[key]);
+    if (removeOgImage.value) {
+        formData.append('remove_og_image', '1');
+    }
+
+    // Preserve stored asset paths and append SEO settings cleanly
+    ['logo_path', 'favicon_path', 'og_image_path'].forEach((assetKey) => {
+        const val = docSettings.value?.[assetKey];
+
+        if (typeof val === 'string' && val.trim() !== '') {
+            formData.append(`settings[${assetKey}]`, val);
+        }
     });
+
+    formData.append('settings[seo_title]', seoTitle.value.trim());
+    formData.append('settings[seo_description]', seoDescription.value.trim());
+    formData.append('settings[seo_noindex]', seoNoindex.value ? '1' : '0');
 
     Object.keys(editedRequestDescriptions.value).forEach((key) => {
         formData.append(
@@ -599,12 +700,12 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                 </p>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                 <Button
                     v-if="selectedCollectionId"
                     variant="outline"
                     @click="selectedCollectionId = ''"
-                    class="h-9 cursor-pointer gap-1.5 text-xs"
+                    class="h-9 shrink-0 cursor-pointer gap-1.5 text-xs"
                 >
                     <ArrowLeft class="h-3.5 w-3.5" />
                     All Docs Hub
@@ -612,7 +713,7 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
 
                 <select
                     v-model="selectedCollectionId"
-                    class="h-9 w-64 rounded-md border border-input bg-background px-3 py-1.5 text-sm ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden"
+                    class="h-9 min-w-[180px] flex-1 truncate rounded-md border border-input bg-background px-3 py-1.5 text-sm ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden sm:w-64 sm:flex-none"
                 >
                     <option value="">Select a Collection...</option>
                     <option
@@ -628,7 +729,7 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                     v-if="selectedCollectionId"
                     @click="handleSave"
                     :disabled="isLoading"
-                    class="gap-2"
+                    class="shrink-0 gap-2"
                 >
                     <Save class="h-4 w-4" />
                     Save Documentation
@@ -984,6 +1085,18 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                     Branding & Auth
                 </button>
                 <button
+                    @click="activeTab = 'seo'"
+                    class="flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-semibold transition-colors"
+                    :class="
+                        activeTab === 'seo'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:bg-muted'
+                    "
+                >
+                    <Search class="h-4 w-4" />
+                    SEO & Social
+                </button>
+                <button
                     @click="activeTab = 'intro'"
                     class="flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-semibold transition-colors"
                     :class="
@@ -1191,9 +1304,11 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                                 class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
                                 >Custom Slug</Label
                             >
-                            <div class="flex w-full rounded-md shadow-xs">
+                            <div
+                                class="flex w-full min-w-0 rounded-md shadow-xs"
+                            >
                                 <span
-                                    class="inline-flex shrink-0 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm whitespace-nowrap text-muted-foreground select-none"
+                                    class="inline-flex max-w-[55%] min-w-0 items-center truncate rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground select-none"
                                     :title="currentPublicBaseUrl"
                                 >
                                     {{ currentPublicBaseUrl }}
@@ -1202,7 +1317,7 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                                     id="slug"
                                     v-model="publicSlug"
                                     placeholder="your-api-slug"
-                                    class="rounded-l-none"
+                                    class="min-w-0 flex-1 rounded-l-none"
                                 />
                             </div>
                             <p class="text-xs text-muted-foreground">
@@ -1428,6 +1543,295 @@ import { getMethodBadgeColors as getMethodColor } from '@/lib/method-colors';
                                 class="prose prose-sm dark:prose-invert max-w-none text-sm"
                                 v-html="authPreview"
                             ></div>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <!-- SEO & Social Settings -->
+                <Card v-if="activeTab === 'seo'" class="shadow-sm">
+                    <CardHeader>
+                        <CardTitle class="text-lg"
+                            >SEO & Social Discovery</CardTitle
+                        >
+                        <CardDescription>
+                            Customize search engine titles, descriptions, social
+                            preview cards, and indexing behavior for this public
+                            API documentation URL.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent class="space-y-6">
+                        <!-- Live Search Result Preview -->
+                        <div
+                            class="space-y-2 rounded-lg border border-border bg-muted/20 p-4"
+                        >
+                            <div class="flex items-center justify-between">
+                                <span
+                                    class="text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                                >
+                                    Search Engine Preview
+                                </span>
+                                <span
+                                    v-if="seoNoindex"
+                                    class="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400"
+                                >
+                                    Hidden from search engines (noindex)
+                                </span>
+                                <span
+                                    v-else-if="isPublic"
+                                    class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
+                                >
+                                    Indexable
+                                </span>
+                            </div>
+                            <div
+                                class="space-y-1 rounded-md border border-border/60 bg-background p-3.5"
+                            >
+                                <div
+                                    class="truncate text-xs text-emerald-700 dark:text-emerald-400"
+                                >
+                                    {{ currentPublicUrl }}
+                                </div>
+                                <div
+                                    class="truncate text-base font-semibold text-blue-600 dark:text-blue-400"
+                                >
+                                    {{ previewSeoTitle }}
+                                </div>
+                                <p
+                                    class="line-clamp-2 text-xs leading-relaxed text-muted-foreground"
+                                >
+                                    {{ previewSeoDescription }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- SEO Title -->
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <Label
+                                    for="seoTitle"
+                                    class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
+                                >
+                                    Custom Meta Title
+                                </Label>
+                                <span
+                                    class="font-mono text-[11px]"
+                                    :class="
+                                        seoTitle.trim().length > 60
+                                            ? 'text-amber-600 dark:text-amber-400'
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{ seoTitle.trim().length }} / 60
+                                    recommended
+                                </span>
+                            </div>
+                            <Input
+                                id="seoTitle"
+                                v-model="seoTitle"
+                                maxlength="160"
+                                :placeholder="autoSeoTitle"
+                            />
+                            <p class="text-xs text-muted-foreground">
+                                Leave blank to auto-generate from your
+                                collection name and version.
+                            </p>
+                        </div>
+
+                        <!-- SEO Description -->
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <Label
+                                    for="seoDescription"
+                                    class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
+                                >
+                                    Meta Description
+                                </Label>
+                                <span
+                                    class="font-mono text-[11px]"
+                                    :class="
+                                        seoDescription.trim().length > 160
+                                            ? 'text-amber-600 dark:text-amber-400'
+                                            : 'text-muted-foreground'
+                                    "
+                                >
+                                    {{ seoDescription.trim().length }} / 160
+                                    recommended
+                                </span>
+                            </div>
+                            <textarea
+                                id="seoDescription"
+                                v-model="seoDescription"
+                                rows="3"
+                                maxlength="320"
+                                :placeholder="autoSeoDescription"
+                                class="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
+                            ></textarea>
+                            <p class="text-xs text-muted-foreground">
+                                Leave blank to automatically extract a concise
+                                summary from your collection description or
+                                introduction guide.
+                            </p>
+                        </div>
+
+                        <!-- Social Share Image (OG Image) -->
+                        <div class="space-y-3 border-t border-border pt-6">
+                            <Label
+                                class="flex items-center gap-1.5 text-xs font-bold tracking-wider text-muted-foreground uppercase"
+                            >
+                                <Image class="h-3.5 w-3.5" />
+                                Social Share Image (OpenGraph / Twitter)
+                            </Label>
+                            <div class="flex items-start gap-4">
+                                <div
+                                    class="flex h-20 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/50"
+                                >
+                                    <img
+                                        v-if="ogImageFile"
+                                        :src="getObjectUrl(ogImageFile)"
+                                        alt="Social share image preview"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <img
+                                        v-else-if="
+                                            !removeOgImage &&
+                                            docSettings?.og_image_path
+                                        "
+                                        :src="`/storage/${docSettings.og_image_path}`"
+                                        alt="Social share image preview"
+                                        class="h-full w-full object-cover"
+                                    />
+                                    <Image
+                                        v-else
+                                        class="h-6 w-6 text-muted-foreground"
+                                    />
+                                </div>
+                                <div class="flex-1 space-y-2">
+                                    <div class="flex items-center gap-2">
+                                        <Label
+                                            for="og-image-upload"
+                                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-secondary px-3 py-1.5 text-xs font-semibold text-secondary-foreground transition-colors hover:bg-secondary/80"
+                                        >
+                                            <UploadCloud class="h-3.5 w-3.5" />
+                                            Upload OG Image
+                                        </Label>
+                                        <input
+                                            id="og-image-upload"
+                                            type="file"
+                                            accept="image/*"
+                                            class="hidden"
+                                            @change="handleOgImageUpload"
+                                        />
+
+                                        <button
+                                            v-if="
+                                                ogImageFile ||
+                                                (!removeOgImage &&
+                                                    docSettings?.og_image_path)
+                                            "
+                                            type="button"
+                                            @click="clearOgImage"
+                                            class="text-xs font-semibold text-destructive hover:underline"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                    <p
+                                        class="text-[11px] text-muted-foreground"
+                                    >
+                                        Recommended: 1200x630 PNG or JPG, up to
+                                        5MB. Falls back to your custom logo or
+                                        default banner if omitted.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Search Engine Indexing Toggle -->
+                        <div
+                            class="flex items-center justify-between gap-4 rounded-lg border bg-muted/20 p-4"
+                        >
+                            <div class="min-w-0 flex-1">
+                                <h4 class="text-sm font-bold text-foreground">
+                                    Hide from Search Engines (noindex)
+                                </h4>
+                                <p class="text-xs text-muted-foreground">
+                                    Keep the public URL accessible via direct
+                                    link, while adding
+                                    <code>noindex, nofollow</code> and excluding
+                                    it from <code>sitemap.xml</code> and
+                                    <code>llms.txt</code>.
+                                </p>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <input
+                                    id="seoNoindexToggle"
+                                    v-model="seoNoindex"
+                                    type="checkbox"
+                                    class="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                                />
+                                <Label
+                                    for="seoNoindexToggle"
+                                    class="cursor-pointer text-xs font-semibold"
+                                >
+                                    {{ seoNoindex ? 'Hidden' : 'Indexed' }}
+                                </Label>
+                            </div>
+                        </div>
+
+                        <!-- Discovery Endpoints Info -->
+                        <div
+                            v-if="isPublic && publicSlug"
+                            class="space-y-2 rounded-lg border border-border bg-muted/10 p-4"
+                        >
+                            <h4
+                                class="text-xs font-bold tracking-wider text-muted-foreground uppercase"
+                            >
+                                Automated Discovery Endpoints
+                            </h4>
+                            <div
+                                class="grid grid-cols-1 gap-2 font-mono text-xs sm:grid-cols-2"
+                            >
+                                <a
+                                    :href="`${currentPublicUrl}/openapi.json`"
+                                    target="_blank"
+                                    class="flex items-center justify-between rounded-md border bg-background px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                    <span class="truncate">openapi.json</span>
+                                    <ExternalLink
+                                        class="h-3.5 w-3.5 shrink-0 opacity-70"
+                                    />
+                                </a>
+                                <a
+                                    :href="`${currentOrigin}/sitemap.xml`"
+                                    target="_blank"
+                                    class="flex items-center justify-between rounded-md border bg-background px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                    <span class="truncate">/sitemap.xml</span>
+                                    <ExternalLink
+                                        class="h-3.5 w-3.5 shrink-0 opacity-70"
+                                    />
+                                </a>
+                                <a
+                                    :href="`${currentOrigin}/robots.txt`"
+                                    target="_blank"
+                                    class="flex items-center justify-between rounded-md border bg-background px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                    <span class="truncate">/robots.txt</span>
+                                    <ExternalLink
+                                        class="h-3.5 w-3.5 shrink-0 opacity-70"
+                                    />
+                                </a>
+                                <a
+                                    :href="`${currentOrigin}/llms.txt`"
+                                    target="_blank"
+                                    class="flex items-center justify-between rounded-md border bg-background px-3 py-2 text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                    <span class="truncate">/llms.txt</span>
+                                    <ExternalLink
+                                        class="h-3.5 w-3.5 shrink-0 opacity-70"
+                                    />
+                                </a>
+                            </div>
                         </div>
                     </CardContent>
                 </Card>

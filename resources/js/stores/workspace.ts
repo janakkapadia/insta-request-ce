@@ -87,6 +87,7 @@ export interface CollectionItem {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
+    const hasHydrated = ref(false);
     const collections = ref<CollectionItem[]>([]);
     const selectedCollection = ref<CollectionItem | null>(null);
     const selectedRequest = ref<RequestItem | null>(null);
@@ -252,6 +253,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             );
             selectedCollection.value = fresh || merged[0] || null;
         } else if (
+            hasHydrated.value &&
             merged.length > 0 &&
             typeof window !== 'undefined' &&
             window.location.pathname.includes('/collections')
@@ -1123,7 +1125,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const activeEnvironment = ref<EnvironmentItem | null>(null);
 
     const loadSavedActiveEnvironment = () => {
-        if (typeof window === 'undefined') {
+        if (typeof window === 'undefined' || !hasHydrated.value) {
             return;
         }
 
@@ -1135,6 +1137,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             if (found) {
                 activeEnvironment.value = found;
             }
+        }
+    };
+
+    const markHydrated = () => {
+        if (hasHydrated.value) {
+            return;
+        }
+
+        hasHydrated.value = true;
+        loadSavedActiveEnvironment();
+
+        if (
+            typeof window !== 'undefined' &&
+            window.location.pathname.includes('/collections') &&
+            collections.value.length > 0 &&
+            !selectedCollection.value
+        ) {
+            selectedCollection.value = collections.value[0];
         }
     };
 
@@ -1419,6 +1439,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         moveFolder,
         refreshCollections,
         setEnvironments,
+        markHydrated,
         setActiveEnvironment,
         createEnvironment,
         updateEnvironment,
