@@ -15,7 +15,7 @@
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^3.8",
         "laravel/fortify": "^1.45",
-        "laravel/framework": "^13.46",
+        "laravel/framework": "^13.49",
         "laravel/sanctum": "^4.5",
         "laravel/tinker": "^3.2",
         "laravel/wayfinder": "^0.1.23"
